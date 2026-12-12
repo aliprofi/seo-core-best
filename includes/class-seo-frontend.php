@@ -43,8 +43,54 @@ class Seo_Core_Frontend {
 	 */
 	public function get_document_title( $default_title = '' ) {
 		if ( is_front_page() || is_home() ) {
+			// If a static front page or blog page is set, prioritize its own SEO Title first
+			$front_page_id = is_front_page() ? (int) get_option( 'page_on_front' ) : (int) get_option( 'page_for_posts' );
+			if ( $front_page_id > 0 ) {
+				$front_post = get_post( $front_page_id );
+				$custom_title = get_post_meta( $front_page_id, '_seo_title', true );
+				if ( empty( $custom_title ) && Seo_Core_Options::get( 'rank_math_compat_read', 1 ) ) {
+					$custom_title = get_post_meta( $front_page_id, 'rank_math_title', true );
+				}
+				if ( ! empty( $custom_title ) ) {
+					return Seo_Core_Variables::replace( $custom_title, $front_post );
+				}
+			}
+
 			$tpl = Seo_Core_Options::get( 'homepage_title', '%sitename% %sep% %sitedesc%' );
 			return Seo_Core_Variables::replace( $tpl );
+		}
+
+		if ( is_category() || is_tag() || is_tax() ) {
+			$term = get_queried_object();
+			if ( ! $term || is_wp_error( $term ) ) {
+				return $default_title;
+			}
+
+			$term_id = $term->term_id;
+			$title   = get_term_meta( $term_id, '_seo_title', true );
+			if ( empty( $title ) && Seo_Core_Options::get( 'rank_math_compat_read', 1 ) ) {
+				$title = get_term_meta( $term_id, 'rank_math_title', true );
+			}
+
+			if ( ! empty( $title ) ) {
+				return Seo_Core_Variables::replace( $title, null, $term );
+			}
+
+			$tax = $term->taxonomy;
+			if ( 'category' === $tax ) {
+				$tpl = Seo_Core_Options::get( 'category_title_template', '%term% %sep% %sitename%' );
+			} elseif ( 'post_tag' === $tax ) {
+				$tpl = Seo_Core_Options::get( 'tag_title_template', '%term% %sep% %sitename%' );
+			} else {
+				$tax_tpls = Seo_Core_Options::get( 'tax_templates', array() );
+				if ( isset( $tax_tpls[ $tax ]['title'] ) && ! empty( $tax_tpls[ $tax ]['title'] ) ) {
+					$tpl = $tax_tpls[ $tax ]['title'];
+				} else {
+					$tpl = '%term% %sep% %sitename%';
+				}
+			}
+
+			return Seo_Core_Variables::replace( $tpl, null, $term );
 		}
 
 		if ( is_singular() ) {
@@ -80,39 +126,6 @@ class Seo_Core_Frontend {
 			}
 
 			return Seo_Core_Variables::replace( $tpl, $post );
-		}
-
-		if ( is_category() || is_tag() || is_tax() ) {
-			$term = get_queried_object();
-			if ( ! $term || is_wp_error( $term ) ) {
-				return $default_title;
-			}
-
-			$term_id = $term->term_id;
-			$title   = get_term_meta( $term_id, '_seo_title', true );
-			if ( empty( $title ) && Seo_Core_Options::get( 'rank_math_compat_read', 1 ) ) {
-				$title = get_term_meta( $term_id, 'rank_math_title', true );
-			}
-
-			if ( ! empty( $title ) ) {
-				return Seo_Core_Variables::replace( $title, null, $term );
-			}
-
-			$tax = $term->taxonomy;
-			if ( 'category' === $tax ) {
-				$tpl = Seo_Core_Options::get( 'category_title_template', '%term% %sep% %sitename%' );
-			} elseif ( 'post_tag' === $tax ) {
-				$tpl = Seo_Core_Options::get( 'tag_title_template', '%term% %sep% %sitename%' );
-			} else {
-				$tax_tpls = Seo_Core_Options::get( 'tax_templates', array() );
-				if ( isset( $tax_tpls[ $tax ]['title'] ) && ! empty( $tax_tpls[ $tax ]['title'] ) ) {
-					$tpl = $tax_tpls[ $tax ]['title'];
-				} else {
-					$tpl = '%term% %sep% %sitename%';
-				}
-			}
-
-			return Seo_Core_Variables::replace( $tpl, null, $term );
 		}
 
 		if ( is_post_type_archive() ) {
@@ -156,11 +169,57 @@ class Seo_Core_Frontend {
 	 */
 	public function get_meta_description() {
 		if ( is_front_page() || is_home() ) {
+			// If a static front page or blog page is set, prioritize its own Meta Description first
+			$front_page_id = is_front_page() ? (int) get_option( 'page_on_front' ) : (int) get_option( 'page_for_posts' );
+			if ( $front_page_id > 0 ) {
+				$front_post  = get_post( $front_page_id );
+				$custom_desc = get_post_meta( $front_page_id, '_seo_description', true );
+				if ( empty( $custom_desc ) && Seo_Core_Options::get( 'rank_math_compat_read', 1 ) ) {
+					$custom_desc = get_post_meta( $front_page_id, 'rank_math_description', true );
+				}
+				if ( ! empty( $custom_desc ) ) {
+					return Seo_Core_Variables::replace( $custom_desc, $front_post );
+				}
+			}
+
 			$desc = Seo_Core_Options::get( 'homepage_description', '' );
 			if ( ! empty( $desc ) ) {
 				return Seo_Core_Variables::replace( $desc );
 			}
 			return get_bloginfo( 'description' );
+		}
+
+		if ( is_category() || is_tag() || is_tax() ) {
+			$term = get_queried_object();
+			if ( ! $term || is_wp_error( $term ) ) {
+				return '';
+			}
+
+			$term_id = $term->term_id;
+			$desc    = get_term_meta( $term_id, '_seo_description', true );
+			if ( empty( $desc ) && Seo_Core_Options::get( 'rank_math_compat_read', 1 ) ) {
+				$desc = get_term_meta( $term_id, 'rank_math_description', true );
+			}
+
+			if ( ! empty( $desc ) ) {
+				return Seo_Core_Variables::replace( $desc, null, $term );
+			}
+
+			$tax = $term->taxonomy;
+			if ( 'category' === $tax ) {
+				$tpl = Seo_Core_Options::get( 'category_desc_template', '%term_description%' );
+			} elseif ( 'post_tag' === $tax ) {
+				$tpl = Seo_Core_Options::get( 'tag_desc_template', '%term_description%' );
+			} else {
+				$tax_tpls = Seo_Core_Options::get( 'tax_templates', array() );
+				if ( isset( $tax_tpls[ $tax ]['desc'] ) && ! empty( $tax_tpls[ $tax ]['desc'] ) ) {
+					$tpl = $tax_tpls[ $tax ]['desc'];
+				} else {
+					$tpl = '%term_description%';
+				}
+			}
+
+			return Seo_Core_Variables::replace( $tpl, null, $term );
 		}
 
 		if ( is_singular() ) {
@@ -199,39 +258,6 @@ class Seo_Core_Frontend {
 			return Seo_Core_Variables::get_post_excerpt( $post );
 		}
 
-		if ( is_category() || is_tag() || is_tax() ) {
-			$term = get_queried_object();
-			if ( ! $term || is_wp_error( $term ) ) {
-				return '';
-			}
-
-			$term_id = $term->term_id;
-			$desc    = get_term_meta( $term_id, '_seo_description', true );
-			if ( empty( $desc ) && Seo_Core_Options::get( 'rank_math_compat_read', 1 ) ) {
-				$desc = get_term_meta( $term_id, 'rank_math_description', true );
-			}
-
-			if ( ! empty( $desc ) ) {
-				return Seo_Core_Variables::replace( $desc, null, $term );
-			}
-
-			$tax = $term->taxonomy;
-			if ( 'category' === $tax ) {
-				$tpl = Seo_Core_Options::get( 'category_desc_template', '%term_description%' );
-			} elseif ( 'post_tag' === $tax ) {
-				$tpl = Seo_Core_Options::get( 'tag_desc_template', '%term_description%' );
-			} else {
-				$tax_tpls = Seo_Core_Options::get( 'tax_templates', array() );
-				if ( isset( $tax_tpls[ $tax ]['desc'] ) && ! empty( $tax_tpls[ $tax ]['desc'] ) ) {
-					$tpl = $tax_tpls[ $tax ]['desc'];
-				} else {
-					$tpl = '%term_description%';
-				}
-			}
-
-			return Seo_Core_Variables::replace( $tpl, null, $term );
-		}
-
 		if ( is_post_type_archive() ) {
 			$pt = get_query_var( 'post_type' );
 			if ( is_array( $pt ) ) {
@@ -257,6 +283,18 @@ class Seo_Core_Frontend {
 			return home_url( '/' );
 		}
 
+		if ( is_category() || is_tag() || is_tax() ) {
+			$term = get_queried_object();
+			if ( $term && ! is_wp_error( $term ) ) {
+				$url = get_term_link( $term );
+				$paged = get_query_var( 'paged' );
+				if ( $paged > 1 ) {
+					$url = trailingslashit( $url ) . 'page/' . $paged . '/';
+				}
+				return $url;
+			}
+		}
+
 		if ( is_singular() ) {
 			global $post;
 			if ( $post ) {
@@ -271,18 +309,6 @@ class Seo_Core_Frontend {
 				$paged = get_query_var( 'page' );
 				if ( $paged > 1 ) {
 					$url = trailingslashit( $url ) . user_trailingslashit( $paged, 'single_paged' );
-				}
-				return $url;
-			}
-		}
-
-		if ( is_category() || is_tag() || is_tax() ) {
-			$term = get_queried_object();
-			if ( $term && ! is_wp_error( $term ) ) {
-				$url = get_term_link( $term );
-				$paged = get_query_var( 'paged' );
-				if ( $paged > 1 ) {
-					$url = trailingslashit( $url ) . 'page/' . $paged . '/';
 				}
 				return $url;
 			}
@@ -328,6 +354,50 @@ class Seo_Core_Frontend {
 			return 'noindex, follow';
 		}
 
+		if ( is_category() || is_tag() || is_tax() ) {
+			$term = get_queried_object();
+			if ( $term && ! is_wp_error( $term ) ) {
+				$tax        = $term->taxonomy;
+				$tax_robots = '';
+				if ( 'category' === $tax ) {
+					$tax_robots = Seo_Core_Options::get( 'category_robots', '' );
+				} elseif ( 'post_tag' === $tax ) {
+					$tax_robots = Seo_Core_Options::get( 'tag_robots', '' );
+				} else {
+					$tax_tpls   = Seo_Core_Options::get( 'tax_templates', array() );
+					$tax_robots = isset( $tax_tpls[ $tax ]['robots'] ) ? $tax_tpls[ $tax ]['robots'] : '';
+				}
+
+				$term_robots = get_term_meta( $term->term_id, '_seo_robots', true );
+				if ( empty( $term_robots ) && Seo_Core_Options::get( 'rank_math_compat_read', 1 ) ) {
+					$rm_term_robots = get_term_meta( $term->term_id, 'rank_math_robots', true );
+					if ( is_array( $rm_term_robots ) ) {
+						$term_robots = implode( ', ', $rm_term_robots );
+					} elseif ( is_string( $rm_term_robots ) ) {
+						$term_robots = $rm_term_robots;
+					}
+				}
+				$term_robots = is_array( $term_robots ) ? implode( ', ', $term_robots ) : (string) $term_robots;
+
+				// Явный noindex на термине имеет высший приоритет
+				if ( '' !== $term_robots && false !== stripos( $term_robots, 'noindex' ) ) {
+					return $term_robots;
+				}
+
+				// Глобальный noindex для таксономии не должен перебиваться старым 'index' из мета-полей
+				if ( '' !== $tax_robots && false !== stripos( $tax_robots, 'noindex' ) ) {
+					return $tax_robots;
+				}
+
+				if ( '' !== trim( $term_robots ) ) {
+					return $term_robots;
+				}
+				if ( '' !== trim( $tax_robots ) ) {
+					return $tax_robots;
+				}
+			}
+		}
+
 		if ( is_singular() ) {
 			global $post;
 			if ( $post ) {
@@ -344,6 +414,31 @@ class Seo_Core_Frontend {
 				if ( ! empty( $meta_robots ) ) {
 					return is_array( $meta_robots ) ? implode( ', ', $meta_robots ) : $meta_robots;
 				}
+
+				// Global robots by post type
+				$pt = get_post_type( $post );
+				if ( 'post' === $pt ) {
+					$pt_robots = Seo_Core_Options::get( 'post_robots', '' );
+				} elseif ( 'page' === $pt ) {
+					$pt_robots = Seo_Core_Options::get( 'page_robots', '' );
+				} else {
+					$cpt_tpls  = Seo_Core_Options::get( 'cpt_templates', array() );
+					$pt_robots = isset( $cpt_tpls[ $pt ]['robots'] ) ? $cpt_tpls[ $pt ]['robots'] : '';
+				}
+				if ( ! empty( $pt_robots ) ) {
+					return $pt_robots;
+				}
+			}
+		}
+
+		if ( is_post_type_archive() ) {
+			$pt = get_query_var( 'post_type' );
+			if ( is_array( $pt ) ) {
+				$pt = reset( $pt );
+			}
+			$cpt_tpls = Seo_Core_Options::get( 'cpt_templates', array() );
+			if ( ! empty( $cpt_tpls[ $pt ]['robots'] ) ) {
+				return $cpt_tpls[ $pt ]['robots'];
 			}
 		}
 
@@ -357,7 +452,8 @@ class Seo_Core_Frontend {
 		echo "\n<!-- SEO Core Best Plugin -->\n";
 
 		// Description
-		$desc = $this->get_meta_description();
+		$desc = apply_filters( 'rank_math/paper/meta_desc', $this->get_meta_description() );
+		$desc = apply_filters( 'seo_core_meta_description', $desc );
 		if ( ! empty( $desc ) ) {
 			echo '<meta name="description" content="' . esc_attr( wp_strip_all_tags( $desc ) ) . '" />' . "\n";
 		}
@@ -369,7 +465,8 @@ class Seo_Core_Frontend {
 		}
 
 		// Canonical
-		$canonical = $this->get_canonical_url();
+		$canonical = apply_filters( 'rank_math/frontend/canonical', $this->get_canonical_url() );
+		$canonical = apply_filters( 'seo_core_canonical', $canonical );
 		if ( ! empty( $canonical ) ) {
 			echo '<link rel="canonical" href="' . esc_url( $canonical ) . '" />' . "\n";
 		}
@@ -529,8 +626,9 @@ class Seo_Core_Frontend {
 
 		$graphs[] = $org_data;
 
-		// 2. Article Schema for singular posts
-		if ( is_singular() ) {
+		// 2. Article Schema for singular posts (skip on /ali-sale/.../video/ where VideoObject is primary)
+		$is_ali_video_page = is_singular( 'ali_sale' ) && null !== get_query_var( 'video', null );
+		if ( is_singular() && ! $is_ali_video_page ) {
 			global $post;
 			if ( $post ) {
 				$post_title = $this->get_document_title();

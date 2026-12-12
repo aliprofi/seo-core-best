@@ -1,0 +1,185 @@
+/* Ali-SEO Analytics Bar */
+
+/* Основной узел в admin bar */
+#wpadminbar #wp-admin-bar-ali-seo-analytics > .ab-item { padding: 0 10px; display: flex; align-items: center; gap: 6px; font-size: 12px; }
+#wpadminbar .ali-seo-bar-node .ab-icon { font-size: 16px; margin-right: 4px; }
+#wpadminbar .ali-seo-bar-node .ab-label { font-size: 11px; }
+
+/* --- Floating Panel (Front-end) --- */
+#ali-seo-floating-panel {
+    position: fixed;
+    right: 20px;
+    top: 140px;
+    z-index: 999999;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Кнопка-кружочек (Trigger) */
+#ali-seo-panel-trigger {
+    width: 44px;
+    height: 44px;
+    background: linear-gradient(135deg, #D9231E 0%, #FF6B00 100%);
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    cursor: pointer;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    transition: transform 0.2s;
+    line-height: 1 !important;
+}
+
+#ali-seo-panel-trigger .dashicons {
+    font-size: 14px !important;
+    width: 14px !important;
+    height: 14px !important;
+    margin-bottom: -1px !important;
+}
+
+.ali-trigger-label {
+    font-size: 7px !important;
+    font-weight: 900 !important;
+    text-transform: uppercase;
+    letter-spacing: -0.3px !important;
+    margin-top: 0px !important;
+    line-height: 1 !important;
+}
+
+/* Окно контента */
+#ali-seo-panel-content {
+    position: absolute; right: 0; top: 60px; bottom: auto;
+    width: 330px; background: #fff; border-radius: 12px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+    opacity: 0; visibility: hidden;
+    transform: translateY(20px) scale(0.95);
+    transition: all 0.3s ease;
+    border: 1px solid #e1e1e1;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    max-height: calc(100vh - 180px);
+}
+
+#ali-seo-floating-panel.ali-seo-panel-open #ali-seo-panel-content { opacity: 1; visibility: visible; transform: translateY(0) scale(1); }
+#ali-seo-floating-panel.ali-seo-panel-open #ali-seo-panel-trigger { opacity: 0; pointer-events: none; }
+
+.ali-panel-header { background: #f8f9fa; padding: 12px 16px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
+.ali-panel-title { font-weight: 600; font-size: 13px; color: #2c3338; }
+#ali-seo-panel-close { background: none; border: none; font-size: 22px; color: #999; cursor: pointer; line-height: 1; margin: 0; padding: 0; }
+
+.ali-panel-body { padding: 16px; overflow-y: auto; max-height: 700px; }
+.ali-panel-loader { text-align: center; padding: 30px 0; color: #999; font-size: 12px; }
+
+.ali-bar-period-btn { background: #eee; border: 1px solid #ddd; color: #666; padding: 3px 10px; border-radius: 15px; font-size: 10px; cursor: pointer; }
+.ali-bar-period-btn.active { background: #D9231E; border-color: #D9231E; color: #fff; }
+
+.ali-panel-footer { padding: 10px 16px; background: #f8f9fa; border-top: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; font-size: 11px; flex-shrink: 0; }
+
+/* --- Keywords Popup --- */
+#ali-seo-keywords-popup {
+    position: absolute; width: 550px; background: #fff; border-radius: 12px;
+    box-shadow: 0 10px 50px rgba(0,0,0,0.3); border: 1px solid #e1e1e1;
+    z-index: 1000; overflow: hidden; opacity: 0; visibility: hidden;
+    top: 0; right: 350px; bottom: auto;
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+#ali-seo-keywords-popup.ali-popup-visible { opacity: 1; visibility: visible; }
+#ali-seo-keywords-popup.dragging { transition: none !important; }
+.ali-popup-header { background: #f8f9fa; padding: 10px 16px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; cursor: move; }
+.ali-popup-title-wrap { display: flex; align-items: center; gap: 10px; }
+.ali-popup-title { font-weight: 600; font-size: 13px; color: #2c3338; }
+.ali-popup-close { background: none; border: none; cursor: pointer; font-size: 24px; color: #999; line-height: 1; width: 24px; text-align: right; }
+.ali-popup-content { padding: 12px; max-height: 450px; overflow-y: auto; }
+.ali-keywords-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.ali-keywords-table th { text-align: left; color: #999; font-weight: 600; text-transform: uppercase; font-size: 9px; padding: 8px 5px; border-bottom: 2px solid #f0f0f0; cursor: pointer; }
+.ali-keywords-table td { padding: 10px 5px; border-bottom: 1px solid #f9f9f9; vertical-align: middle; }
+.ali-kw-query { font-weight: 600; color: #333; width: 40%; }
+.ali-kw-num { text-align: right; color: #444; font-family: monospace; font-size: 12px; }
+.ali-kw-ctr { font-weight: bold; color: #4caf50; }
+.ali-btn-copy { background: #fff; border: 1px solid #ddd; color: #666; padding: 4px 10px; border-radius: 4px; font-size: 10px; cursor: pointer; display: flex; align-items: center; gap: 4px; }
+.ali-popup-loader { text-align: center; padding: 40px 20px; color: #999; font-size: 13px; }
+.ali-ai-result { 
+    background: #fff; 
+    border: 1px solid #e1e1e1; 
+    padding: 18px; 
+    border-radius: 10px; 
+    color: #3c434a; 
+    line-height: 1.6; 
+    font-size: 13px; 
+    box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);
+}
+
+.ali-ai-task { 
+    display: flex; 
+    align-items: flex-start; 
+    gap: 10px; 
+    margin: 10px 0; 
+    padding: 8px 12px; 
+    background: #f0f6fc; 
+    border-radius: 6px; 
+    border-left: 4px solid #72aee6;
+}
+
+.ali-cb { 
+    min-width: 18px; 
+    height: 18px; 
+    border: 2px solid #72aee6; 
+    border-radius: 4px; 
+    background: #fff; 
+    display: inline-flex; 
+    align-items: center; 
+    justify-content: center;
+    font-weight: bold;
+    font-size: 12px;
+}
+
+.ali-ai-task.task-done { background: #edfaef; border-left-color: #00a32a; opacity: 0.8; }
+.cb-done { border-color: #00a32a; color: #00a32a; }
+
+/* --- Type Selector (Тип страницы для AI-аудита) --- */
+.ali-type-chooser { padding: 4px 0 8px; }
+.ali-type-hint { text-align: center; color: #aaa; font-size: 11px; margin: 10px 0 0; font-style: italic; }
+.ali-type-selector { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+.ali-type-btn {
+    border: 2px solid transparent; border-radius: 10px;
+    padding: 14px 8px; cursor: pointer; font-size: 12px; font-weight: 700;
+    transition: all 0.2s ease; text-align: center; line-height: 1.3;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.ali-type-btn[data-mode="article"]  { background: #e8f0fe; color: #1a73e8; border-color: #c5d9fb; }
+.ali-type-btn[data-mode="article"]:hover,
+.ali-type-btn[data-mode="article"].active  { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+
+.ali-type-btn[data-mode="Q&A"]      { background: #e6f4ea; color: #1e8e3e; border-color: #b8dfc5; }
+.ali-type-btn[data-mode="Q&A"]:hover,
+.ali-type-btn[data-mode="Q&A"].active      { background: #1e8e3e; color: #fff; border-color: #1e8e3e; }
+
+.ali-type-btn[data-mode="store"]    { background: #fef3e2; color: #e37400; border-color: #f8d8a0; }
+.ali-type-btn[data-mode="store"]:hover,
+.ali-type-btn[data-mode="store"].active    { background: #e37400; color: #fff; border-color: #e37400; }
+
+.ali-type-btn[data-mode="hub"]      { background: #f3e8fd; color: #8430ce; border-color: #dab8f5; }
+.ali-type-btn[data-mode="hub"]:hover,
+.ali-type-btn[data-mode="hub"].active      { background: #8430ce; color: #fff; border-color: #8430ce; }
+
+/* --- Action Buttons (Ключи / Чек-лист / Яндекс) --- */
+.ali-btn-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 15px; }
+.ali-action-btn { background: #fff; border: 1px solid #dcdcde; color: #2c3338; padding: 7px 2px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; text-align: center; transition: all 0.2s; }
+.ali-action-btn:hover { background: #f0f0f1; border-color: #2271b1; color: #2271b1; }
+.ali-action-btn.btn-yandex { color: #ff0000; }
+
+/* --- Diagnostic Grid --- */
+.ali-diag-section { margin-bottom: 15px; background: #f9f9f9; border-radius: 8px; border: 1px solid #eee; overflow: hidden; }
+.ali-diag-label { background: #eee; padding: 5px 10px; font-size: 10px; font-weight: bold; color: #666; text-transform: uppercase; }
+.ali-diag-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #eee; }
+.ali-diag-item { background: #fff; padding: 10px; text-align: center; }
+.ali-diag-val { font-size: 16px; font-weight: bold; color: #333; }
+.ali-diag-desc { font-size: 9px; color: #999; margin-top: 3px; text-transform: uppercase; }
+.ali-diag-status { font-size: 11px; font-weight: bold; margin-top: 5px; }
+.ali-status-ok { color: #4caf50; } .ali-status-warn { color: #ff9800; } .ali-status-bad { color: #f44336; }
+
+/* --- AI Result Table --- */
+.ali-ai-result table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+.ali-ai-result th, .ali-ai-result td { border: 1px solid #ddd; padding: 6px 10px; text-align: left; }
+.ali-ai-result th { background: #f0f0f1; }

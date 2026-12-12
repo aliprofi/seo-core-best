@@ -24,8 +24,23 @@ class Seo_Core_Redirects {
 	public function __construct() {
 		if ( Seo_Core_Options::get( 'enable_redirects', 1 ) ) {
 			add_action( 'template_redirect', array( $this, 'handle_redirect' ), 1 );
-			add_action( 'wp_footer', array( $this, 'render_quick_redirect_modal' ) );
+			add_action( 'wp_footer', array( $this, 'render_quick_redirect_modal' ), 1001 );
 			add_action( 'wp_ajax_seo_core_quick_redirect', array( $this, 'ajax_quick_redirect' ) );
+			add_action( 'wp_trash_post', array( $this, 'on_trash_post' ) );
+			add_action( 'before_delete_post', array( $this, 'on_trash_post' ) );
+			add_action( 'post_updated', array( $this, 'on_slug_changed' ), 10, 3 );
+		}
+		if ( is_admin() ) {
+			add_action( 'admin_notices', array( $this, 'render_trash_redirect_notice' ) );
+			add_action( 'wp_ajax_seo_core_trash_redirect_create', array( $this, 'ajax_trash_redirect_create' ) );
+			add_action( 'wp_ajax_seo_core_trash_redirect_dismiss', array( $this, 'ajax_trash_redirect_dismiss' ) );
+
+			add_action( 'wp_ajax_seo_core_redirects_count_low_hits', array( $this, 'ajax_count_low_hits' ) );
+			add_action( 'wp_ajax_seo_core_redirects_export_zero', array( $this, 'ajax_export_zero' ) );
+			add_action( 'wp_ajax_seo_core_redirects_delete_zero_batch', array( $this, 'ajax_delete_zero_batch' ) );
+			add_action( 'wp_ajax_seo_core_redirects_check_batch', array( $this, 'ajax_check_batch' ) );
+			add_action( 'wp_ajax_seo_core_redirects_collapse_chain', array( $this, 'ajax_collapse_chain' ) );
+			add_action( 'wp_ajax_seo_core_redirects_collapse_all_chains', array( $this, 'ajax_collapse_all_chains' ) );
 		}
 	}
 
@@ -74,7 +89,23 @@ class Seo_Core_Redirects {
 			$parsed_path = '/';
 		}
 
-		$clean_path = trim( $parsed_path, '/' );
+		// Normalize query parameters (strip srsltid, utm_*, fbclid, gclid, etc.)
+		$raw_query       = wp_parse_url( $request_uri, PHP_URL_QUERY );
+		$normalized_uri  = $parsed_path;
+		if ( ! empty( $raw_query ) ) {
+			parse_str( $raw_query, $q_params );
+			$ignore_raw = (string) Seo_Core_Options::get( 'redirect_ignore_query_params', '' );
+			$ignore_arr = array_filter( array_map( 'trim', preg_split( '/[\r\n,]+/', $ignore_raw ) ) );
+			foreach ( $ignore_arr as $ig_key ) {
+				unset( $q_params[ $ig_key ] );
+			}
+			if ( ! empty( $q_params ) ) {
+				$normalized_uri .= '?' . http_build_query( $q_params );
+			}
+		}
+
+		$clean_path      = trim( $parsed_path, '/' );
+		$clean_norm_path = trim( $normalized_uri, '/' );
 
 		global $wpdb;
 		$table = self::get_table_name();
@@ -85,8 +116,10 @@ class Seo_Core_Redirects {
 		}
 
 		// 1. Exact match check (fastest)
-		// Try matching both with and without leading/trailing slashes
+		// Try matching normalized URI (with remaining query params) and clean path (with/without slashes)
 		$exact_candidates = array(
+			$clean_norm_path,
+			'/' . $clean_norm_path,
 			$clean_path,
 			$clean_path . '/',
 			'/' . $clean_path,
@@ -324,7 +357,7 @@ class Seo_Core_Redirects {
 		$wp_admin_bar->add_node( array(
 			'id'    => 'seo-core-redirect-this',
 			'title' => $title,
-			'href'  => admin_url( 'admin.php?page=seo-core-best&tab=redirects&from=' . urlencode( $clean_path ) ),
+			'href'  => admin_url( 'admin.php?page=seo-core-best-redirects&tab=redirects&from=' . urlencode( $clean_path ) ),
 			'meta'  => array(
 				'class' => 'seo-core-admin-bar-btn',
 				'title' => __( 'Создать 301-редирект для текущего адреса', 'seo-core-best' ),
@@ -395,7 +428,7 @@ class Seo_Core_Redirects {
 				<div id="seo-core-quick-msg" style="display: none; padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 13px;"></div>
 
 				<div style="display: flex; justify-content: flex-end; align-items: center; gap: 10px;">
-					<a href="<?php echo esc_url( admin_url( 'admin.php?page=seo-core-best&tab=redirects&from=' . urlencode( $clean_path ) ) ); ?>" style="font-size: 13px; color: #64748b; text-decoration: none; margin-right: auto;">Открыть в админке &rarr;</a>
+					<a href="<?php echo esc_url( admin_url( 'admin.php?page=seo-core-best-redirects&tab=redirects&from=' . urlencode( $clean_path ) ) ); ?>" style="font-size: 13px; color: #64748b; text-decoration: none; margin-right: auto;">Открыть в админке &rarr;</a>
 					<button type="button" id="seo-core-btn-cancel" style="padding: 9px 16px; font-size: 14px; border: 1px solid #cbd5e1; background: #f8fafc; color: #475569; border-radius: 6px; cursor: pointer;">Отмена</button>
 					<button type="submit" id="seo-core-btn-submit" style="padding: 9px 20px; font-size: 14px; font-weight: 600; border: none; background: #2563eb; color: #ffffff; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
 						<span>Сохранить и перейти</span>
@@ -431,9 +464,14 @@ class Seo_Core_Redirects {
 				msgBox.style.display = 'none';
 			}
 
-			if (triggerBtn) {
-				triggerBtn.addEventListener('click', openModal);
-			}
+			document.addEventListener('click', function(e) {
+				var btn = e.target && e.target.closest ? e.target.closest('#wp-admin-bar-seo-core-redirect-this') : null;
+				if (btn) {
+					e.preventDefault();
+					e.stopPropagation();
+					openModal(e);
+				}
+			});
 			if (closeBtn) closeBtn.addEventListener('click', closeModal);
 			if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
 			if (backdrop) backdrop.addEventListener('click', closeModal);
@@ -535,5 +573,549 @@ class Seo_Core_Redirects {
 		} else {
 			wp_send_json_error( array( 'message' => __( 'Не удалось сохранить редирект в базу данных.', 'seo-core-best' ) ) );
 		}
+	}
+
+	/**
+	 * Bulk delete selected redirect IDs
+	 *
+	 * @param array $ids
+	 * @return int
+	 */
+	public static function bulk_delete( array $ids ) {
+		global $wpdb;
+		$ids = array_filter( array_map( 'intval', $ids ) );
+		if ( empty( $ids ) ) {
+			return 0;
+		}
+		$table        = self::get_table_name();
+		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+		return (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id IN ({$placeholders})", $ids ) );
+	}
+
+	/**
+	 * Count redirects with 0 hits
+	 *
+	 * @return int
+	 */
+	public static function count_zero_hits() {
+		global $wpdb;
+		$table = self::get_table_name();
+		if ( $wpdb->get_var( $wpdb->prepare( "SHOW TABLES LIKE %s", $table ) ) !== $table ) {
+			return 0;
+		}
+		return (int) $wpdb->get_var( "SELECT COUNT(id) FROM {$table} WHERE hits = 0" );
+	}
+
+	/**
+	 * AJAX: Count redirects with hits <= max_hits
+	 */
+	public function ajax_count_low_hits() {
+		if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'seo_core_redirects_batch', 'nonce', false ) ) {
+			wp_send_json_error( 'Нет доступа.' );
+		}
+		global $wpdb;
+		$table    = self::get_table_name();
+		$max_hits = max( 0, intval( $_POST['max_hits'] ?? 0 ) );
+		$count    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(id) FROM {$table} WHERE hits <= %d", $max_hits ) );
+		wp_send_json_success( array( 'count' => $count, 'max_hits' => $max_hits ) );
+	}
+
+	/**
+	 * AJAX: Export low-hit redirects (hits <= max_hits) as JSON or CSV backup before deletion
+	 */
+	public function ajax_export_zero() {
+		if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'seo_core_redirects_batch', 'nonce', false ) ) {
+			wp_die( 'Нет доступа.' );
+		}
+
+		global $wpdb;
+		$table    = self::get_table_name();
+		$format   = sanitize_key( $_GET['format'] ?? 'json' );
+		$max_hits = max( 0, intval( $_GET['max_hits'] ?? 0 ) );
+		$rows     = $wpdb->get_results( $wpdb->prepare( "SELECT id, url_from, url_to, match_type, redirect_code, hits, created_at FROM {$table} WHERE hits <= %d ORDER BY id DESC", $max_hits ), ARRAY_A );
+
+		$filename = 'redirects-le-' . $max_hits . '-hits-' . date( 'Y-m-d-His' );
+		if ( 'csv' === $format ) {
+			header( 'Content-Type: text/csv; charset=utf-8' );
+			header( 'Content-Disposition: attachment; filename="' . $filename . '.csv"' );
+			$out = fopen( 'php://output', 'w' );
+			fprintf( $out, chr( 0xEF ) . chr( 0xBB ) . chr( 0xBF ) );
+			fputcsv( $out, array( 'id', 'url_from', 'url_to', 'match_type', 'redirect_code', 'hits', 'created_at' ), ';' );
+			foreach ( $rows as $r ) {
+				fputcsv( $out, $r, ';' );
+			}
+			fclose( $out );
+			exit;
+		}
+
+		header( 'Content-Type: application/json; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="' . $filename . '.json"' );
+		echo wp_json_encode( $rows, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT );
+		exit;
+	}
+
+	/**
+	 * AJAX: Delete low-hit redirects (hits <= max_hits) in batches of 300 to avoid PHP/Nginx timeouts
+	 */
+	public function ajax_delete_zero_batch() {
+		if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'seo_core_redirects_batch', 'nonce', false ) ) {
+			wp_send_json_error( 'Нет доступа.' );
+		}
+
+		global $wpdb;
+		$table    = self::get_table_name();
+		$max_hits = max( 0, intval( $_POST['max_hits'] ?? 0 ) );
+		$batch    = 300;
+		$deleted  = (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE hits <= %d LIMIT %d", $max_hits, $batch ) );
+		$left     = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(id) FROM {$table} WHERE hits <= %d", $max_hits ) );
+
+		wp_send_json_success( array(
+			'deleted'   => $deleted,
+			'remaining' => $left,
+		) );
+	}
+
+	/**
+	 * AJAX: Batch check redirects for chains (A -> B -> C), loops (A -> A), and noindex/404 targets
+	 */
+	public function ajax_check_batch() {
+		if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'seo_core_redirects_batch', 'nonce', false ) ) {
+			wp_send_json_error( 'Нет доступа.' );
+		}
+
+		global $wpdb;
+		$table  = self::get_table_name();
+		$offset = max( 0, intval( $_POST['offset'] ?? 0 ) );
+		$limit  = max( 20, min( 200, intval( $_POST['limit'] ?? 100 ) ) );
+
+		$total = (int) $wpdb->get_var( "SELECT COUNT(id) FROM {$table} WHERE status = 'active'" );
+		$rows  = $wpdb->get_results(
+			$wpdb->prepare( "SELECT id, url_from, url_to, match_type, redirect_code FROM {$table} WHERE status = 'active' ORDER BY id DESC LIMIT %d OFFSET %d", $limit, $offset ),
+			ARRAY_A
+		);
+
+		// Build fast lookup map of exact rules for chain detection
+		$all_exact = $wpdb->get_results( "SELECT id, url_from, url_to FROM {$table} WHERE status = 'active' AND match_type = 'exact'", ARRAY_A );
+		$exact_map = array();
+		foreach ( $all_exact as $ex ) {
+			$k = trim( (string) wp_parse_url( $ex['url_from'], PHP_URL_PATH ), '/' );
+			$exact_map[ strtolower( $k ) ] = $ex;
+		}
+
+		$site_host = strtolower( preg_replace( '/^www\./', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) );
+		$issues    = array();
+
+		foreach ( $rows as $r ) {
+			$from_path = trim( (string) wp_parse_url( $r['url_from'], PHP_URL_PATH ), '/' );
+			$to_raw    = trim( $r['url_to'] );
+			$to_host   = strtolower( preg_replace( '/^www\./', '', (string) wp_parse_url( $to_raw, PHP_URL_HOST ) ) );
+			$is_local  = empty( $to_host ) || $to_host === $site_host;
+			$to_path   = trim( (string) wp_parse_url( $to_raw, PHP_URL_PATH ), '/' );
+
+			// 1. Loop check (A -> A)
+			if ( $is_local && strtolower( $from_path ) === strtolower( $to_path ) && 'exact' === $r['match_type'] ) {
+				$issues[] = array(
+					'id'       => (int) $r['id'],
+					'type'     => 'loop',
+					'label'    => '🔁 Цикл (A → A)',
+					'url_from' => $r['url_from'],
+					'url_to'   => $r['url_to'],
+				);
+				continue;
+			}
+
+			// 2. Chain check (A -> B -> C ... -> final target)
+			if ( $is_local && isset( $exact_map[ strtolower( $to_path ) ] ) && (int) $exact_map[ strtolower( $to_path ) ]['id'] !== (int) $r['id'] ) {
+				$visited      = array( strtolower( $from_path ) => true, strtolower( $to_path ) => true );
+				$final_target = $exact_map[ strtolower( $to_path ) ]['url_to'];
+				$hops         = 0;
+				while ( $hops < 10 ) {
+					$hops++;
+					$next_host = strtolower( preg_replace( '/^www\./', '', (string) wp_parse_url( $final_target, PHP_URL_HOST ) ) );
+					if ( ! empty( $next_host ) && $next_host !== $site_host ) {
+						break;
+					}
+					$next_path = strtolower( trim( (string) wp_parse_url( $final_target, PHP_URL_PATH ), '/' ) );
+					if ( isset( $visited[ $next_path ] ) || ! isset( $exact_map[ $next_path ] ) ) {
+						break;
+					}
+					$visited[ $next_path ] = true;
+					$final_target          = $exact_map[ $next_path ]['url_to'];
+				}
+
+				$issues[] = array(
+					'id'           => (int) $r['id'],
+					'type'         => 'chain',
+					'label'        => '⛓️ Цепочка (A → B → C)',
+					'url_from'     => $r['url_from'],
+					'url_to'       => $r['url_to'],
+					'chain_target' => $final_target,
+				);
+				continue;
+			}
+
+			// 3. Target post check (noindex or trash/missing)
+			if ( $is_local && ! empty( $to_path ) ) {
+				$full_dest = home_url( '/' . $to_path . '/' );
+				$post_id   = url_to_postid( $full_dest );
+				if ( $post_id > 0 ) {
+					$status = get_post_status( $post_id );
+					if ( 'publish' !== $status ) {
+						$issues[] = array(
+							'id'       => (int) $r['id'],
+							'type'     => 'broken',
+							'label'    => '❌ Цель не опубликована (' . $status . ')',
+							'url_from' => $r['url_from'],
+							'url_to'   => $r['url_to'],
+						);
+						continue;
+					}
+					$robots = get_post_meta( $post_id, '_seo_robots', true ) ?: get_post_meta( $post_id, 'rank_math_robots', true );
+					$r_str  = is_array( $robots ) ? implode( ',', $robots ) : (string) $robots;
+					if ( false !== stripos( $r_str, 'noindex' ) ) {
+						$issues[] = array(
+							'id'       => (int) $r['id'],
+							'type'     => 'noindex',
+							'label'    => '⚠️ Цель в noindex',
+							'url_from' => $r['url_from'],
+							'url_to'   => $r['url_to'],
+						);
+					}
+				}
+			}
+		}
+
+		wp_send_json_success( array(
+			'checked' => $offset + count( $rows ),
+			'total'   => $total,
+			'done'    => ( $offset + count( $rows ) >= $total || empty( $rows ) ),
+			'issues'  => $issues,
+		) );
+	}
+
+	/**
+	 * AJAX: Collapse redirect chain A -> B -> C into direct A -> C
+	 */
+	public function ajax_collapse_chain() {
+		if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'seo_core_redirects_batch', 'nonce', false ) ) {
+			wp_send_json_error( 'Нет доступа.' );
+		}
+
+		global $wpdb;
+		$table  = self::get_table_name();
+		$id     = intval( $_POST['id'] ?? 0 );
+		$target = sanitize_text_field( wp_unslash( $_POST['target'] ?? '' ) );
+
+		if ( ! $id || empty( $target ) ) {
+			wp_send_json_error( 'Неверные параметры.' );
+		}
+
+		$updated = $wpdb->update(
+			$table,
+			array( 'url_to' => $target ),
+			array( 'id' => $id ),
+			array( '%s' ),
+			array( '%d' )
+		);
+
+		if ( false === $updated ) {
+			wp_send_json_error( 'Ошибка обновления БД.' );
+		}
+
+		wp_send_json_success( array( 'id' => $id, 'url_to' => $target ) );
+	}
+
+	/**
+	 * AJAX: Batch collapse multiple redirect chains into direct A -> C
+	 */
+	public function ajax_collapse_all_chains() {
+		if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'seo_core_redirects_batch', 'nonce', false ) ) {
+			wp_send_json_error( 'Нет доступа.' );
+		}
+
+		global $wpdb;
+		$table      = self::get_table_name();
+		$chains_raw = isset( $_POST['chains'] ) ? wp_unslash( $_POST['chains'] ) : '[]';
+		$chains     = is_array( $chains_raw ) ? $chains_raw : json_decode( $chains_raw, true );
+
+		if ( empty( $chains ) || ! is_array( $chains ) ) {
+			wp_send_json_error( 'Список цепочек пуст.' );
+		}
+
+		$updated_count = 0;
+		foreach ( $chains as $item ) {
+			$id     = isset( $item['id'] ) ? intval( $item['id'] ) : 0;
+			$target = isset( $item['target'] ) ? sanitize_text_field( $item['target'] ) : '';
+			if ( $id > 0 && ! empty( $target ) ) {
+				$res = $wpdb->update(
+					$table,
+					array( 'url_to' => $target ),
+					array( 'id' => $id ),
+					array( '%s' ),
+					array( '%d' )
+				);
+				if ( false !== $res ) {
+					$updated_count++;
+				}
+			}
+		}
+
+		wp_send_json_success( array( 'updated' => $updated_count ) );
+	}
+
+	/**
+	 * Capture published post URL before it moves to Trash so we can offer a 301 redirect
+	 *
+	 * @param int $post_id
+	 */
+	public function on_trash_post( $post_id ) {
+		if ( ! Seo_Core_Options::get( 'enable_redirects', 1 ) || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		if ( wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) ) {
+			return;
+		}
+		$post = get_post( $post_id );
+		if ( ! $post || 'publish' !== $post->post_status ) {
+			return;
+		}
+		$pt_obj = get_post_type_object( $post->post_type );
+		$excluded_types = array( 'attachment', 'dwqa-answer', 'ali_widget', 'revision', 'nav_menu_item', 'wp_navigation' );
+		if ( ! $pt_obj || empty( $pt_obj->public ) || in_array( $post->post_type, $excluded_types, true ) || ! is_post_type_viewable( $pt_obj ) ) {
+			return;
+		}
+		if ( get_current_user_id() <= 0 ) {
+			return;
+		}
+
+		$permalink = get_permalink( $post_id );
+		if ( ! $permalink ) {
+			return;
+		}
+		$rel_path = '/' . ltrim( (string) wp_parse_url( $permalink, PHP_URL_PATH ), '/' );
+
+		// Smart default target: primary category URL or homepage
+		$suggested = home_url( '/' );
+		if ( 'post' === $post->post_type ) {
+			$cats = get_the_category( $post_id );
+			if ( ! empty( $cats ) && ! is_wp_error( $cats ) ) {
+				$cat_link = get_category_link( $cats[0]->term_id );
+				if ( ! is_wp_error( $cat_link ) ) {
+					$suggested = $cat_link;
+				}
+			}
+		}
+
+		$user_id = get_current_user_id();
+		$items   = get_transient( 'seo_core_trashed_notice_' . $user_id );
+		if ( ! is_array( $items ) ) {
+			$items = array();
+		}
+		$items[ $post_id ] = array(
+			'id'        => $post_id,
+			'title'     => get_the_title( $post_id ),
+			'url'       => $rel_path,
+			'suggested' => $suggested,
+		);
+		set_transient( 'seo_core_trashed_notice_' . $user_id, $items, 10 * MINUTE_IN_SECONDS );
+	}
+
+	/**
+	 * Auto-create 301 redirect when published post slug changes
+	 *
+	 * @param int     $post_id
+	 * @param WP_Post $post_after
+	 * @param WP_Post $post_before
+	 */
+	public function on_slug_changed( $post_id, $post_after, $post_before ) {
+		if ( ! Seo_Core_Options::get( 'enable_redirects', 1 ) ) {
+			return;
+		}
+		if ( wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) ) {
+			return;
+		}
+		if ( 'publish' !== $post_before->post_status || 'publish' !== $post_after->post_status ) {
+			return;
+		}
+		if ( empty( $post_before->post_name ) || empty( $post_after->post_name ) || $post_before->post_name === $post_after->post_name ) {
+			return;
+		}
+		$pt_obj = get_post_type_object( $post_after->post_type );
+		$excluded_types = array( 'attachment', 'dwqa-answer', 'ali_widget', 'revision', 'nav_menu_item', 'wp_navigation' );
+		if ( ! $pt_obj || empty( $pt_obj->public ) || in_array( $post_after->post_type, $excluded_types, true ) || ! is_post_type_viewable( $pt_obj ) ) {
+			return;
+		}
+
+		$new_url  = get_permalink( $post_id );
+		$new_path = '/' . ltrim( (string) wp_parse_url( $new_url, PHP_URL_PATH ), '/' );
+		$old_path = str_replace( $post_after->post_name, $post_before->post_name, $new_path );
+
+		if ( $old_path !== $new_path && false !== strpos( $old_path, $post_before->post_name ) ) {
+			self::add( $old_path, $new_url, 301, 'exact' );
+			set_transient(
+				'seo_core_slug_redirect_notice_' . get_current_user_id(),
+				array(
+					'from' => $old_path,
+					'to'   => $new_path,
+				),
+				2 * MINUTE_IN_SECONDS
+			);
+		}
+	}
+
+	/**
+	 * Render admin notice offering 1-click redirect after trashing posts or confirming auto-redirect on slug change
+	 */
+	public function render_trash_redirect_notice() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$user_id = get_current_user_id();
+
+		// 1. Auto-redirect notice after slug change
+		$slug_notice = get_transient( 'seo_core_slug_redirect_notice_' . $user_id );
+		if ( ! empty( $slug_notice['from'] ) && ! empty( $slug_notice['to'] ) ) {
+			delete_transient( 'seo_core_slug_redirect_notice_' . $user_id );
+			?>
+			<div class="notice notice-success is-dismissible">
+				<p>
+					🔀 <strong>SEO Core Best:</strong> URL записи изменён — автоматически создан <strong>301-редирект</strong>:
+					<code><?php echo esc_html( $slug_notice['from'] ); ?></code> &rarr; <code><?php echo esc_html( $slug_notice['to'] ); ?></code>
+				</p>
+			</div>
+			<?php
+		}
+
+		// 2. Offer redirect after trashing post(s)
+		$trashed = get_transient( 'seo_core_trashed_notice_' . $user_id );
+		if ( empty( $trashed ) || ! is_array( $trashed ) ) {
+			return;
+		}
+
+		$nonce = wp_create_nonce( 'seo_core_trash_redirect_nonce' );
+		$seen_urls = array();
+		?>
+		<div class="notice notice-warning" id="seo-core-trash-redirect-notice" style="padding: 14px 18px; border-left: 4px solid #f59e0b; background: #fffbeb; color: #1e293b !important; box-shadow: 0 2px 6px rgba(0,0,0,0.06);">
+			<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+				<strong style="font-size:14px; color:#1e293b !important;">🔀 Сохраните ссылочный вес удалённой страницы!</strong>
+				<button type="button" class="button button-small button-link" id="seo-trash-dismiss-all" style="color:#64748b !important; text-decoration:underline;">Не нужно (скрыть)</button>
+			</div>
+			<?php foreach ( $trashed as $pid => $item ) :
+				$item_url = isset( $item['url'] ) ? (string) $item['url'] : '';
+				if ( '' !== $item_url && isset( $seen_urls[ $item_url ] ) ) {
+					continue;
+				}
+				if ( '' !== $item_url ) {
+					$seen_urls[ $item_url ] = true;
+				}
+			?>
+				<div class="seo-trash-redirect-row" data-post-id="<?php echo intval( $pid ); ?>" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid #fde68a;color:#1e293b !important;">
+					<span style="min-width:220px; color:#1e293b !important;">
+						<strong style="color:#0f172a !important;"><?php echo esc_html( $item['title'] ); ?></strong>
+						<a href="<?php echo esc_url( home_url( $item_url ) ); ?>" target="_blank" title="Открыть URL в новой вкладке" style="font-size:11px; color:#1d4ed8 !important; background:#fef3c7 !important; padding:2px 6px; border-radius:4px; text-decoration:underline; font-family:monospace;"><?php echo esc_html( $item_url ); ?> ↗</a>
+					</span>
+					<span style="color:#475569 !important;">&rarr;</span>
+					<input type="text" class="regular-text seo-trash-target-input" value="<?php echo esc_attr( $item['suggested'] ); ?>" placeholder="Куда перенаправить (URL или /путь/)" style="width:280px; color:#0f172a !important; background:#fff !important;" />
+					<select class="seo-trash-code-select" style="color:#0f172a !important; background:#fff !important;">
+						<option value="301" selected>301</option>
+						<option value="302">302</option>
+					</select>
+					<button type="button" class="button button-primary button-small seo-trash-create-btn" data-from="<?php echo esc_attr( $item_url ); ?>" data-id="<?php echo intval( $pid ); ?>">Создать редирект</button>
+					<span class="seo-trash-row-status" style="font-size:12px;"></span>
+				</div>
+			<?php endforeach; ?>
+		</div>
+		<script>
+		jQuery(function($){
+			function placeRedirectNotice() {
+				var $notice = $('#seo-core-trash-redirect-notice');
+				var $banner = $notice.closest('.seo-core-header-banner');
+				if ($banner.length) {
+					$notice.insertAfter($banner);
+				}
+			}
+			placeRedirectNotice();
+			setTimeout(placeRedirectNotice, 50);
+			$(window).on('load', placeRedirectNotice);
+			var tNonce = '<?php echo esc_js( $nonce ); ?>';
+
+			$(document).on('click', '.seo-trash-create-btn', function(){
+				var btn = $(this);
+				var row = btn.closest('.seo-trash-redirect-row');
+				var toVal = $.trim(row.find('.seo-trash-target-input').val());
+				if (!toVal) { row.find('.seo-trash-target-input').focus(); return; }
+
+				btn.prop('disabled', true).text('Сохранение...');
+				$.post(ajaxurl, {
+					action: 'seo_core_trash_redirect_create',
+					nonce: tNonce,
+					post_id: btn.data('id'),
+					from: btn.data('from'),
+					to: toVal,
+					code: row.find('.seo-trash-code-select').val()
+				}, function(res){
+					if (res.success) {
+						row.find('.seo-trash-row-status').html('<span style="color:#16a34a;font-weight:600;">✅ 301-редирект создан!</span>');
+						btn.hide();
+					} else {
+						btn.prop('disabled', false).text('Создать редирект');
+						row.find('.seo-trash-row-status').html('<span style="color:#dc2626;">❌ ' + (res.data || 'Ошибка') + '</span>');
+					}
+				});
+			});
+
+			$('#seo-trash-dismiss-all').on('click', function(){
+				$('#seo-core-trash-redirect-notice').fadeOut(200);
+				$.post(ajaxurl, { action: 'seo_core_trash_redirect_dismiss', nonce: tNonce });
+			});
+		});
+		</script>
+		<?php
+	}
+
+	/**
+	 * AJAX: Create redirect from trash notice
+	 */
+	public function ajax_trash_redirect_create() {
+		if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'seo_core_trash_redirect_nonce', 'nonce', false ) ) {
+			wp_send_json_error( 'Нет доступа.' );
+		}
+		$post_id = intval( $_POST['post_id'] ?? 0 );
+		$from    = sanitize_text_field( wp_unslash( $_POST['from'] ?? '' ) );
+		$to      = sanitize_text_field( wp_unslash( $_POST['to'] ?? '' ) );
+		$code    = intval( $_POST['code'] ?? 301 );
+
+		if ( empty( $from ) || empty( $to ) ) {
+			wp_send_json_error( 'Укажите целевой URL.' );
+		}
+
+		$id = self::add( $from, $to, $code, 'exact' );
+		if ( ! $id ) {
+			wp_send_json_error( 'Не удалось сохранить редирект.' );
+		}
+
+		$user_id = get_current_user_id();
+		$items   = get_transient( 'seo_core_trashed_notice_' . $user_id );
+		if ( is_array( $items ) && isset( $items[ $post_id ] ) ) {
+			unset( $items[ $post_id ] );
+			if ( empty( $items ) ) {
+				delete_transient( 'seo_core_trashed_notice_' . $user_id );
+			} else {
+				set_transient( 'seo_core_trashed_notice_' . $user_id, $items, 10 * MINUTE_IN_SECONDS );
+			}
+		}
+
+		wp_send_json_success( array( 'id' => $id ) );
+	}
+
+	/**
+	 * AJAX: Dismiss trash redirect notice
+	 */
+	public function ajax_trash_redirect_dismiss() {
+		if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'seo_core_trash_redirect_nonce', 'nonce', false ) ) {
+			wp_send_json_error( 'Нет доступа.' );
+		}
+		delete_transient( 'seo_core_trashed_notice_' . get_current_user_id() );
+		wp_send_json_success();
 	}
 }

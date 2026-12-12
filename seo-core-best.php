@@ -35,7 +35,23 @@ require_once SEO_CORE_BEST_DIR . 'includes/class-seo-analyzer.php';
 require_once SEO_CORE_BEST_DIR . 'includes/class-seo-ai.php';
 require_once SEO_CORE_BEST_DIR . 'includes/class-seo-category-base.php';
 require_once SEO_CORE_BEST_DIR . 'includes/class-seo-sitemap.php';
+require_once SEO_CORE_BEST_DIR . 'includes/class-seo-html-sitemap.php';
 require_once SEO_CORE_BEST_DIR . 'includes/class-seo-importer.php';
+require_once SEO_CORE_BEST_DIR . 'includes/class-seo-tracking.php';
+require_once SEO_CORE_BEST_DIR . 'includes/class-seo-eeat.php';
+require_once SEO_CORE_BEST_DIR . 'includes/class-seo-pages-hub.php';
+require_once SEO_CORE_BEST_DIR . 'includes/class-seo-cannibalization.php';
+require_once SEO_CORE_BEST_DIR . 'includes/class-seo-dashboard.php';
+require_once SEO_CORE_BEST_DIR . 'includes/class-seo-analytics-bar.php';
+require_once SEO_CORE_BEST_DIR . 'includes/class-seo-chat.php';
+require_once SEO_CORE_BEST_DIR . 'includes/class-seo-rest-api.php';
+
+// Analytics API Integrations (GSC, GA4, Yandex Webmaster, Metrika, Bukvarix)
+require_once SEO_CORE_BEST_DIR . 'includes/analytics/class-seo-gsc.php';
+require_once SEO_CORE_BEST_DIR . 'includes/analytics/class-seo-ga4.php';
+require_once SEO_CORE_BEST_DIR . 'includes/analytics/class-seo-yandex.php';
+require_once SEO_CORE_BEST_DIR . 'includes/analytics/class-seo-metrika.php';
+require_once SEO_CORE_BEST_DIR . 'includes/analytics/class-seo-bukvarix.php';
 
 if ( is_admin() ) {
 	require_once SEO_CORE_BEST_DIR . 'includes/class-seo-metabox.php';
@@ -67,6 +83,15 @@ class Seo_Core_Best {
 		new Seo_Core_Analyzer();
 		new Seo_Core_AI();
 		new Seo_Core_Sitemap();
+		new Seo_Core_HTML_Sitemap();
+		new Seo_Core_Tracking();
+		new Seo_Core_EEAT();
+		new Seo_Core_Pages_Hub();
+		new Seo_Core_Cannibalization();
+		new Seo_Core_Dashboard();
+		new Seo_Core_Analytics_Bar();
+		new Seo_Core_Chat();
+		new Seo_Core_REST_API();
 
 		if ( is_admin() ) {
 			new Seo_Core_Metabox();

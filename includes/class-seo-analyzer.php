@@ -446,18 +446,29 @@ class Seo_Core_Analyzer {
 		// 3. Media & Links
 		// -------------------------------------------------------------
 
-		// Test: Image Alt Attributes
-		preg_match_all( '/<img[^>]+>/is', $html, $img_matches );
-		$total_imgs = isset( $img_matches[0] ) ? count( $img_matches[0] ) : 0;
+		// Test: Image Alt Attributes (strip header/footer/nav/aside/noscript and ignore tracking pixels/avatars/emoji)
+		$content_html_clean = preg_replace( '/<(script|style|noscript|header|footer|nav|aside)[^>]*>.*?<\/\1>/is', '', $html );
+		preg_match_all( '/<img[^>]+>/is', $content_html_clean, $img_matches );
+
+		$valid_imgs  = array();
 		$missing_alt = 0;
 
-		if ( $total_imgs > 0 ) {
+		if ( ! empty( $img_matches[0] ) ) {
 			foreach ( $img_matches[0] as $img_tag ) {
+				// Skip tracking pixels, avatars, emojis, lazy placeholders and decorative images
+				if ( preg_match( '/(mc\.yandex\.ru\/watch|google-analytics\.com|facebook\.com\/tr|vk\.com\/rtrg|gravatar\.com|s\.w\.org\/images\/core\/emoji|data:image\/(svg\+xml|gif)|aria-hidden=["\']true["\']|role=["\']presentation["\'])/i', $img_tag ) ) {
+					continue;
+				}
+				if ( preg_match( '/\b(width|height)=["\']?1["\']?\b/i', $img_tag ) ) {
+					continue;
+				}
+				$valid_imgs[] = $img_tag;
 				if ( ! preg_match( '/alt=[\'"][^\'"]+[\'"]/i', $img_tag ) ) {
 					$missing_alt++;
 				}
 			}
 		}
+		$total_imgs = count( $valid_imgs );
 
 		if ( 0 === $total_imgs ) {
 			$tests['images'] = array(

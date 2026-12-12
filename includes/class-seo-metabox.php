@@ -351,14 +351,22 @@ class Seo_Core_Metabox {
 		$desc = isset( $_POST['seo_core_term_desc'] ) ? sanitize_textarea_field( wp_unslash( $_POST['seo_core_term_desc'] ) ) : '';
 		update_term_meta( $term_id, '_seo_description', $desc );
 
-		$robots = ! empty( $_POST['seo_core_term_noindex'] ) ? 'noindex, follow' : 'index, follow';
-		update_term_meta( $term_id, '_seo_robots', $robots );
+		$robots = ! empty( $_POST['seo_core_term_noindex'] ) ? 'noindex, follow' : '';
+		if ( '' !== $robots ) {
+			update_term_meta( $term_id, '_seo_robots', $robots );
+		} else {
+			delete_term_meta( $term_id, '_seo_robots' );
+		}
 
 		// Dual-write to Rank Math term meta
 		if ( Seo_Core_Options::get( 'rank_math_compat_write', 1 ) ) {
 			update_term_meta( $term_id, 'rank_math_title', $title );
 			update_term_meta( $term_id, 'rank_math_description', $desc );
-			update_term_meta( $term_id, 'rank_math_robots', array( $robots ) );
+			if ( '' !== $robots ) {
+				update_term_meta( $term_id, 'rank_math_robots', array( $robots ) );
+			} else {
+				delete_term_meta( $term_id, 'rank_math_robots' );
+			}
 		}
 	}
 }
